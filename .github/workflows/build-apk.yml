@@ -1,0 +1,43 @@
+name: Compilar APK
+
+on:
+  push:
+    branches:
+      - '**'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Preparar firma
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+            echo "KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
+            echo "KEY_ALIAS=${{ secrets.KEY_ALIAS }}" >> $GITHUB_ENV
+            echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> $GITHUB_ENV
+          else
+            keytool -genkeypair -keystore release.keystore -alias cancha -keyalg RSA -keysize 2048 -validity 10000 -storepass canchastudio -keypass canchastudio -dname "CN=Cancha Studio"
+            echo "KEYSTORE_PASSWORD=canchastudio" >> $GITHUB_ENV
+            echo "KEY_ALIAS=cancha" >> $GITHUB_ENV
+            echo "KEY_PASSWORD=canchastudio" >> $GITHUB_ENV
+          fi
+          echo "KEYSTORE_PATH=release.keystore" >> $GITHUB_ENV
+
+      - name: Compilar APK final
+        run: gradle assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coac-2027-by-franbetis-v1.0
+          path: app/build/outputs/apk/release/*.apk
